@@ -1,5 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
-import 'package:gallery_saver_plus/gallery_saver.dart';
+import 'package:gal/gal.dart';
 import 'package:image_picker/image_picker.dart';
 
 void main() {
@@ -14,7 +16,8 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> {
-  // This widget is the root of your application.
+  File? _selectedImage;
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -27,14 +30,22 @@ class _MyAppState extends State<MyApp> {
                 child: Text("사진 저장하기", style: TextStyle(fontSize: 50.0)),
               ),
             ),
+            Container(
+              child: _selectedImage != null
+                  ? Image.file(_selectedImage!)
+                  : Text("사진 없음"),
+            ),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 IconButton(
-                  onPressed: () {
-                    _takePhoto();
-                  },
+                  onPressed: _takePhoto,
                   icon: const Icon(Icons.camera_alt_outlined),
+                  iconSize: 50.0,
+                ),
+                IconButton(
+                  onPressed: _pickImageFromGallery,
+                  icon: const Icon(Icons.image_outlined),
                   iconSize: 50.0,
                 ),
               ],
@@ -44,23 +55,45 @@ class _MyAppState extends State<MyApp> {
       ),
     );
   }
-}
 
-void _takePhoto() async {
-  final pickedImage = await ImagePicker().pickImage(source: ImageSource.camera);
+  void _takePhoto() async {
+    final pickedImage = await ImagePicker().pickImage(
+      source: ImageSource.camera,
+    );
 
-  // 카메라를 호출하고 사진을 찍습니다.
-  if (pickedImage == null) {
-    return;
+    // 카메라를 호출하고 사진을 찍습니다.
+    if (pickedImage == null) {
+      return;
+    }
+
+    setState(() {
+      _selectedImage = File(pickedImage.path);
+    });
+
+    debugPrint("저장경로 : ${pickedImage.path}");
+
+    final hasAccess = await Gal.hasAccess();
+    if (!hasAccess) {
+      await Gal.requestAccess();
+    }
+
+    try {
+      await Gal.putImage(pickedImage.path);
+      debugPrint("사진이 저장되었습니다");
+    } on GalException catch (e) {
+      debugPrint("사진 저장에 실패했습니다: ${e.type}");
+    }
   }
 
-  print("저장경로 : ${pickedImage.path}");
+  void _pickImageFromGallery() async {
+    final pickedImage = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+    );
 
-  // 사진을 갤러리에 저장합니다.
-  final success = await GallerySaver.saveImage(pickedImage.path);
-  if (success ?? false) {
-    print("사진이 저장되었습니다");
-  } else {
-    print("사진 저장에 실패했습니다");
+    if (pickedImage != null) {
+      setState(() {
+        _selectedImage = File(pickedImage.path);
+      });
+    }
   }
 }
